@@ -6,6 +6,7 @@ let package = Package(
     platforms: [.macOS("26.0")],
     products: [
         .executable(name: "Velox", targets: ["Velox"]),
+        .executable(name: "velox-dev", targets: ["VeloxDev"]),
         .executable(name: "gate-asr", targets: ["GateASR"]),
         .executable(name: "gate-fm", targets: ["GateFM"]),
     ],
@@ -13,12 +14,14 @@ let package = Package(
         .package(url: "https://github.com/FluidInference/FluidAudio.git", from: "0.12.0")
     ],
     targets: [
-        .executableTarget(
-            name: "Velox",
+        .target(
+            name: "VeloxKit",
             dependencies: [
                 .product(name: "FluidAudio", package: "FluidAudio")
             ]
         ),
+        .executableTarget(name: "Velox", dependencies: ["VeloxKit"]),
+        .executableTarget(name: "VeloxDev", dependencies: ["VeloxKit"]),
         .executableTarget(
             name: "GateASR",
             dependencies: [
@@ -26,6 +29,6 @@ let package = Package(
             ]
         ),
         .executableTarget(name: "GateFM"),
-        .testTarget(name: "VeloxTests", dependencies: ["Velox"]),
+        .testTarget(name: "VeloxTests", dependencies: ["VeloxKit"]),
     ]
 )
