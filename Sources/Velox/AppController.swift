@@ -71,6 +71,7 @@ final class AppController {
                 try await self.engine.warmUp()
                 self.engineReady = true
                 self.menuBar?.setEngineReady(true)
+                self.resumeIfStillHeld()
             } catch {
                 NSLog("Velox: engine warm-up failed: \(error)")
                 self.menuBar?.setEngineReady(false)
@@ -163,7 +164,7 @@ final class AppController {
                 if cleanupEnabled {
                     text = (try? await self.cleanup.cleanup(raw, context: context)) ?? raw
                 }
-                PasteService.paste(text)
+                PasteService.paste(text, targetBundleID: context.appBundleID)
                 self.history.append(
                     DictationRecord(
                         rawText: raw, cleanedText: text,
@@ -181,5 +182,15 @@ final class AppController {
         state = .idle
         overlay.hide()
         menuBar?.setState(.idle)
+        resumeIfStillHeld()
+    }
+
+    /// A press that arrived while we were processing (or warming up) never
+    /// re-fires — flagsChanged only triggers on transitions. If the trigger is
+    /// still physically down once we're idle again, start recording now so the
+    /// rest of the utterance isn't silently lost.
+    private func resumeIfStillHeld() {
+        guard hotkey.isHeld, state == .idle else { return }
+        beginDictation()
     }
 }

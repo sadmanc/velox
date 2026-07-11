@@ -11,6 +11,12 @@ public final class HotkeyMonitor {
     public var onRelease: (() -> Void)?
     public private(set) var trigger: TriggerKey
 
+    /// Whether the trigger key is physically down right now. Lets the app
+    /// recover a press that arrived while it couldn't start recording
+    /// (warming up / still processing) — no new flagsChanged event will fire
+    /// for a key that's already held.
+    public var isHeld: Bool { isPressed }
+
     private var tap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
     private var healthTimer: Timer?

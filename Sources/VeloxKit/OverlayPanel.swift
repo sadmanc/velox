@@ -124,9 +124,12 @@ public final class OverlayController {
     }
 
     /// Horizontally centered, `bottomOffset` above the bottom edge of the
-    /// screen that currently has keyboard focus. Recomputed on every show().
+    /// screen the user is working on. NSScreen.main tracks OUR key window
+    /// (usually none — accessory app), so use the screen under the mouse.
     private func positionOnActiveScreen(_ panel: NSPanel) {
-        guard let screen = NSScreen.main ?? NSScreen.screens.first else { return }
+        let mouse = NSEvent.mouseLocation
+        let active = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) }
+        guard let screen = active ?? NSScreen.main ?? NSScreen.screens.first else { return }
         let screenFrame = screen.frame
         let origin = NSPoint(
             x: screenFrame.midX - pillSize.width / 2,

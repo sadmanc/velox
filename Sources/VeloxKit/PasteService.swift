@@ -13,21 +13,53 @@ public enum PasteService {
         var typeData: [(NSPasteboard.PasteboardType, Data)]
     }
 
-    /// Paste `text` into the focused field of the frontmost app.
-    public static func paste(_ text: String) {
-        guard !text.isEmpty else { return }
+    /// The user's real clipboard awaiting restore. Held across overlapping
+    /// pastes so a second dictation never snapshots our own pasted text.
+    private static var pendingSnapshot: [PasteboardItemSnapshot]?
+    /// Only the restore scheduled by the most recent paste may run.
+    private static var restoreGeneration = 0
+    /// changeCount right after our write — if it moved by restore time, the
+    /// user copied something themselves and we must not clobber it.
+    private static var expectedChangeCount = -1
 
+    /// Paste `text` into the focused field of the frontmost app.
+    /// If `targetBundleID` is set and a different app is now frontmost
+    /// (e.g. a Velox window opened mid-dictation), the ⌘V is skipped and the
+    /// text is left on the clipboard instead of being typed into the wrong app.
+    public static func paste(_ text: String, targetBundleID: String? = nil) {
+        guard !text.isEmpty else { return }
         let pasteboard = NSPasteboard.general
-        let snapshot = snapshotPasteboard(pasteboard)
+
+        if let target = targetBundleID,
+            let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
+            front != target
+        {
+            restoreGeneration += 1  // cancel any pending restore
+            pendingSnapshot = nil
+            pasteboard.clearContents()
+            pasteboard.setString(text, forType: .string)
+            return
+        }
+
+        if pendingSnapshot == nil {
+            pendingSnapshot = snapshotPasteboard(pasteboard)
+        }
+        restoreGeneration += 1
+        let generation = restoreGeneration
 
         pasteboard.clearContents()
         pasteboard.setString(text, forType: .string)
+        expectedChangeCount = pasteboard.changeCount
 
         synthesizeCommandV()
 
         // Restore the user's prior clipboard after giving the target app
         // time to read what we just pasted.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+            guard generation == restoreGeneration else { return }  // superseded
+            let snapshot = pendingSnapshot ?? []
+            pendingSnapshot = nil
+            guard pasteboard.changeCount == expectedChangeCount else { return }
             restorePasteboard(pasteboard, snapshot: snapshot)
         }
     }

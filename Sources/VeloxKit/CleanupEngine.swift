@@ -1,5 +1,6 @@
 import Foundation
 import FoundationModels
+import os
 
 // MARK: - Instruction / tone-hint building (pure, unit-testable)
 
@@ -78,6 +79,40 @@ private enum CleanupError: Error {
     case timeout
 }
 
+/// Race `work` against a wall-clock deadline and resume with whichever
+/// finishes first — without awaiting the loser. If `work` ignores
+/// cancellation it keeps running detached in the background, but the caller
+/// is unblocked at the deadline regardless.
+private func withHardTimeout<T: Sendable>(
+    seconds: Double, _ work: @escaping @Sendable () async throws -> T
+) async throws -> T {
+    let resumed = OSAllocatedUnfairLock(initialState: false)
+    func claimFirst() -> Bool {
+        resumed.withLock { done in
+            if done { return false }
+            done = true
+            return true
+        }
+    }
+    return try await withCheckedThrowingContinuation { continuation in
+        let workTask = Task {
+            do {
+                let value = try await work()
+                if claimFirst() { continuation.resume(returning: value) }
+            } catch {
+                if claimFirst() { continuation.resume(throwing: error) }
+            }
+        }
+        Task {
+            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+            if claimFirst() {
+                workTask.cancel()
+                continuation.resume(throwing: CleanupError.timeout)
+            }
+        }
+    }
+}
+
 // MARK: - Engines
 
 /// Apple on-device model (FoundationModels). Availability requires Apple
@@ -114,20 +149,12 @@ public struct FoundationModelsCleanup: CleanupEngine {
             let instructions = buildCleanupInstructions(context: context)
             let session = LanguageModelSession(instructions: instructions)
 
-            return try await withThrowingTaskGroup(of: String.self) { group in
-                group.addTask {
-                    let response = try await session.respond(to: raw)
-                    return response.content
-                }
-                group.addTask {
-                    try await Task.sleep(nanoseconds: 10_000_000_000)
-                    throw CleanupError.timeout
-                }
-                defer { group.cancelAll() }
-                guard let first = try await group.next() else {
-                    throw CleanupError.timeout
-                }
-                return first
+            // Hard 10s bound. A TaskGroup won't do: leaving its scope awaits
+            // the cancelled respond() child, so a model call that ignores
+            // cancellation would stall the dictation far past the timeout.
+            return try await withHardTimeout(seconds: 10) {
+                let response = try await session.respond(to: raw)
+                return response.content
             }
         } catch {
             // Guardrail refusal, timeout, or any other model error: never fail
