@@ -21,6 +21,7 @@ final class AppController {
     private var pressStart: Date?
     private var targetApp: (bundleID: String?, name: String?) = (nil, nil)
     private var cancellables = Set<AnyCancellable>()
+    private var promptedForInputMonitoring = false
 
     /// Holds shorter than this are accidental taps — cancel silently.
     private let minHoldSeconds: TimeInterval = 0.25
@@ -81,9 +82,17 @@ final class AppController {
         do {
             try hotkey.start()
         } catch {
-            NSLog("Velox: hotkey start failed (\(error)) — opening Settings for permissions")
-            HotkeyMonitor.requestPermission()
-            SettingsWindowPresenter.show(settings: settings)
+            NSLog("Velox: hotkey start failed (\(error)) — waiting for Input Monitoring grant")
+            if !promptedForInputMonitoring {
+                promptedForInputMonitoring = true
+                HotkeyMonitor.requestPermission()
+                SettingsWindowPresenter.show(settings: settings)
+            }
+            // Self-heal: retry until the permission lands — no manual restart.
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                self?.startHotkey()
+            }
         }
     }
 
