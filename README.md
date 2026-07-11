@@ -1,0 +1,87 @@
+# Velox
+
+System-wide local dictation for macOS. Hold a key, talk, release — polished
+text appears at your cursor in any app. 100% on-device, no subscription,
+no cloud.
+
+## Features
+
+### Core dictation flow
+- **Hold-to-talk anywhere**: global fn (Globe) hotkey via a CGEventTap;
+  works in every app, browser field, and chat box
+- **Alternate trigger**: Right ⌘ selectable in Settings (fn stays free)
+- **Floating pill overlay**: Wisprflow-style capsule at bottom-center with a
+  live waveform that follows your voice; shimmer animation while processing;
+  never steals focus from the app you're typing in
+- **Multi-monitor aware**: pill appears on the screen you're working on
+- **Accidental-tap guard**: holds shorter than 0.25s are ignored
+- **Held-press recovery**: press during warm-up or while a previous dictation
+  is still processing → recording starts the instant the app is free
+
+### Speech recognition (local)
+- **NVIDIA Parakeet TDT v2** (English) running on the M2's Neural Engine via
+  CoreML/FluidAudio — ~0.2s to transcribe a typical utterance, ~95%+ confidence
+- **16kHz mono pipeline** from AVAudioEngine with proper AVAudioConverter
+  resampling; audio never leaves the machine
+
+### AI cleanup (local)
+- **Apple Intelligence on-device model** strips filler words (um/uh/like),
+  fixes punctuation, capitalization, and paragraphs — never adds content
+- **App-aware tone**: casual in Slack/Discord/iMessage, clean prose in
+  Mail/Docs/Notion, literal word-for-word in VS Code/Terminal
+- **Custom vocabulary**: teach it exact spellings (Velox, CSCA48, MATA22,
+  UTSC, Quercus, Piazza preloaded; editable in Settings) — phonetically close
+  mishears get corrected
+- **Never blocks a dictation**: hard 10s timeout and automatic fallback to the
+  raw transcript on any model error; graceful passthrough when Apple
+  Intelligence is off; toggleable in Settings
+
+### Paste engine
+- **Pastes at the cursor** of whatever app you were in (pasteboard swap + ⌘V)
+- **Clipboard protection**: your real clipboard is restored ~0.4s after the
+  paste — survives rapid back-to-back dictations, and never clobbers something
+  you copied manually in between
+- **Wrong-app guard**: if focus changed mid-dictation, the text lands on your
+  clipboard instead of being typed into the wrong window
+
+### Menu bar app
+- Bolt icon reflecting state (idle / recording waveform / processing / off)
+- Dictation on/off master toggle, "Warming up…" indicator
+- **Settings window**: trigger key, cleanup toggle, vocabulary editor, live
+  permission status (mic / Input Monitoring / Accessibility / Apple
+  Intelligence) with open-Settings shortcuts, fn-key setup reminder
+- **History window**: past dictations newest-first, raw vs cleaned view,
+  per-row copy, clear-all; capped at 500, stored locally as JSON
+
+### Reliability
+- **Self-healing event tap**: health check every 3s revives the hotkey
+  listener if macOS silently kills it
+- **Self-healing permissions**: keeps retrying hotkey install until Input
+  Monitoring is granted — no manual restart
+- **Stable code-signing identity** ("Velox Dev" cert) so permission grants
+  survive rebuilds
+
+### Bonus: file transcription (CLI, v1)
+- `swift run velox-dev transcribe <audio-file>` — transcribes any audio file
+  at ~70x realtime (1-hour lecture ≈ 50s), any format, disk-backed for long
+  files
+- Full dev harness: `velox-dev hotkey|record|transcribe|cleanup|paste|overlay`
+  tests each module standalone; `swift run velox-checks` runs 38 unit checks
+
+## Build
+
+No Xcode required — Swift CLT + SwiftPM only.
+
+```
+Scripts/make_dev_cert.sh   # one-time signing cert
+Scripts/build_app.sh       # build → sign → install /Applications/Velox.app
+```
+
+First-run: grant Microphone, Input Monitoring, Accessibility; set
+System Settings → Keyboard → "Press 🌐 key to" → Do Nothing; enable
+Apple Intelligence for cleanup.
+
+## Roadmap (v1.x)
+- List-aware formatting (dictate a shopping list → get a dash list)
+- Command mode: select text, hold a second hotkey, speak an edit instruction
+- WingmanOS transcribe-skill integration for lecture audio
