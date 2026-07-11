@@ -9,6 +9,7 @@ let package = Package(
         .executable(name: "velox-dev", targets: ["VeloxDev"]),
         .executable(name: "gate-asr", targets: ["GateASR"]),
         .executable(name: "gate-fm", targets: ["GateFM"]),
+        .executable(name: "velox-checks", targets: ["VeloxChecks"]),
     ],
     dependencies: [
         .package(url: "https://github.com/FluidInference/FluidAudio.git", from: "0.12.0")
@@ -29,6 +30,6 @@ let package = Package(
             ]
         ),
         .executableTarget(name: "GateFM"),
-        .testTarget(name: "VeloxTests", dependencies: ["VeloxKit"]),
+        .executableTarget(name: "VeloxChecks", dependencies: ["VeloxKit"]),
     ]
 )
