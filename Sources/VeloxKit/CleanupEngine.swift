@@ -4,40 +4,97 @@ import os
 
 // MARK: - Instruction / tone-hint building (pure, unit-testable)
 
-/// Maps the target app (bundle ID + display name) to a one-line tone hint for
-/// the cleanup model. Falls back to a neutral prose hint when nothing matches.
-public func toneHint(appBundleID: String?, appName: String?) -> String {
+/// Wisprflow-style app categories. Ambiguity resolves in their documented
+/// priority order: personal messaging → email → work messaging → other.
+/// Dev tools are our own extra category: always literal transcription.
+public enum AppCategory: Sendable {
+    case devTools
+    case personalMessaging
+    case email
+    case workMessaging
+    case other
+}
+
+public func appCategory(appBundleID: String?, appName: String?) -> AppCategory {
     let combined = ((appBundleID ?? "") + " " + (appName ?? "")).lowercased()
 
     let devMarkers = [
         "vscode", "com.apple.terminal", "terminal", "iterm", "xcode", "hyper",
         "warp", "cursor", "sublimetext", "intellij", "androidstudio", "pycharm",
-        "webstorm", "goland", "rider", "clion", "nova.app", "textmate",
+        "webstorm", "goland", "rider", "clion", "nova.app", "textmate", "zed",
+        "ghostty", "kitty",
     ]
-    let casualMarkers = [
-        "slack", "discord", "imessage", "mobilesms", "message", "sms", "chat",
-        "telegram", "whatsapp", "signal",
+    let personalMarkers = [
+        "imessage", "mobilesms", "com.apple.messagesformacos", "messages",
+        "discord", "telegram", "whatsapp", "signal", "messenger", "instagram",
+        "snapchat",
     ]
-    let proseMarkers = [
-        "mail", "docs", "notion", "pages", "msword", "word", "notes",
-        "obsidian", "bear", "ulysses", "scrivener", "evernote",
+    let emailMarkers = [
+        "mail", "outlook", "gmail", "superhuman", "spark", "airmail", "proton",
+        "thunderbird", "hey.app",
+    ]
+    let workMarkers = [
+        "slack", "teams", "zoom", "com.linear", "notion", "asana", "basecamp",
+        "mattermost", "zulip",
     ]
 
-    if devMarkers.contains(where: { combined.contains($0) }) {
+    if devMarkers.contains(where: { combined.contains($0) }) { return .devTools }
+    // Wisprflow priority: personal messaging first, then email, then work.
+    if personalMarkers.contains(where: { combined.contains($0) }) { return .personalMessaging }
+    if emailMarkers.contains(where: { combined.contains($0) }) { return .email }
+    if workMarkers.contains(where: { combined.contains($0) }) { return .workMessaging }
+    return .other
+}
+
+/// Tone hint for the cleanup model: manual override wins (except dev tools,
+/// which are always literal); `.auto` applies Wisprflow's category defaults —
+/// Email/Work/Other → formal, Personal messaging → casual.
+public func toneHint(
+    appBundleID: String?, appName: String?, override: ToneSetting = .auto
+) -> String {
+    let category = appCategory(appBundleID: appBundleID, appName: appName)
+
+    if category == .devTools {
         return "Target app is a code editor or terminal: transcribe literally, " +
             "no rephrasing or tone changes — preserve exact wording, including " +
             "any code, commands, or identifiers spoken."
     }
-    if casualMarkers.contains(where: { combined.contains($0) }) {
-        return "Target app is a chat/messaging app: keep the tone casual and " +
-            "light, like a real text message — don't over-formalize."
+
+    let resolved: ToneSetting
+    if override != .auto {
+        resolved = override
+    } else {
+        switch category {
+        case .personalMessaging: resolved = .casual
+        case .email, .workMessaging, .other: resolved = .formal
+        case .devTools: resolved = .formal  // unreachable
+        }
     }
-    if proseMarkers.contains(where: { combined.contains($0) }) {
-        return "Target app is for documents, mail, or notes: write clean, " +
-            "well-formed prose."
+
+    let place: String
+    switch category {
+    case .personalMessaging: place = "a personal chat/messaging app"
+    case .email: place = "an email client"
+    case .workMessaging: place = "a work messaging/collaboration app"
+    case .other, .devTools: place = "a general text field"
     }
-    return "No specific target app tone detected: use natural, clean prose as " +
-        "a safe default."
+
+    switch resolved {
+    case .formal:
+        return "Target is \(place): write in a professional, well-formed tone — " +
+            "clean prose, proper sentences, no slang."
+    case .casual:
+        return "Target is \(place): keep the tone casual and natural, like a " +
+            "relaxed real message — don't over-formalize."
+    case .veryCasual:
+        return "Target is \(place): very casual texting style — light, short, " +
+            "contractions welcome, don't polish it into essay prose."
+    case .excited:
+        return "Target is \(place): upbeat and energetic tone — lively phrasing " +
+            "while keeping the speaker's words and meaning."
+    case .auto:
+        return "Target is \(place): use natural, clean prose."  // unreachable
+    }
 }
 
 /// Builds the full instruction set given to the cleanup model. Pure function
@@ -60,6 +117,56 @@ public func buildCleanupInstructions(context: CleanupContext) -> String {
         no surrounding quotation marks.
         """)
 
+    sections.append("""
+        Three smart-formatting rules:
+        1. Self-corrections: when the speaker corrects themselves ("actually", \
+        "no wait", "I mean", or restating a phrase), keep ONLY the final \
+        version and drop both the earlier version and the correction marker.
+        2. Lists: when the speaker enumerates with sequence markers \
+        ("one... two... three...", "first... second...", "number one...") or \
+        says "make a list" / "bullet points", format the items as a numbered \
+        list, one per line, first word capitalized. Never convert ordinary \
+        prose into a list without those cues.
+        3. Spoken punctuation: when the speaker names a punctuation mark as a \
+        command ("period", "full stop", "comma", "question mark", "exclamation \
+        point", "colon", "em dash", "new line", "new paragraph"), replace the \
+        words with the punctuation mark itself.
+        """)
+
+    sections.append("""
+        Examples of correct behavior — imitate these exactly:
+
+        Input: um so basically i think we should uh push the deadline
+        Output: I think we should push the deadline.
+
+        Input: lets do coffee at 2 actually 3
+        Output: Let's do coffee at 3.
+
+        Input: i wanted to buy a record as a gift as a present i mean
+        Output: I wanted to buy a record as a present.
+
+        Input: my shopping list is one eggs two milk three bread four coffee
+        Output: My shopping list is:
+        1. Eggs
+        2. Milk
+        3. Bread
+        4. Coffee
+
+        Input: my top goals this week are first finish the report second send the presentation
+        Output: My top goals this week are:
+        1. Finish the report
+        2. Send the presentation
+
+        Input: i cant wait to see you exclamation point
+        Output: I can't wait to see you!
+
+        Input: get eggs comma milk comma and bread period
+        Output: Get eggs, milk, and bread.
+
+        Input: i drank two coffees and had three meetings today
+        Output: I drank two coffees and had three meetings today.
+        """)
+
     if !context.customVocabulary.isEmpty {
         let vocab = context.customVocabulary.joined(separator: ", ")
         sections.append("""
@@ -70,7 +177,10 @@ public func buildCleanupInstructions(context: CleanupContext) -> String {
             """)
     }
 
-    sections.append(toneHint(appBundleID: context.appBundleID, appName: context.appName))
+    sections.append(
+        toneHint(
+            appBundleID: context.appBundleID, appName: context.appName,
+            override: context.tone))
 
     return sections.joined(separator: "\n\n")
 }
@@ -153,7 +263,10 @@ public struct FoundationModelsCleanup: CleanupEngine {
             // the cancelled respond() child, so a model call that ignores
             // cancellation would stall the dictation far past the timeout.
             return try await withHardTimeout(seconds: 10) {
-                let response = try await session.respond(to: raw)
+                // Low temperature: cleanup is a deterministic transform, not
+                // creative writing — keeps the small model on-script.
+                let response = try await session.respond(
+                    to: raw, options: GenerationOptions(temperature: 0.1))
                 return response.content
             }
         } catch {

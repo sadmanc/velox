@@ -8,6 +8,7 @@ public final class SettingsStore: ObservableObject {
         static let cleanupEnabled = "velox.cleanupEnabled"
         static let customVocabulary = "velox.customVocabulary"
         static let dictationEnabled = "velox.dictationEnabled"
+        static let tone = "velox.tone"
     }
 
     public static let defaultCustomVocabulary = [
@@ -27,6 +28,10 @@ public final class SettingsStore: ObservableObject {
     /// Master enable — menu bar toggle.
     @Published public var dictationEnabled: Bool {
         didSet { defaults.set(dictationEnabled, forKey: Key.dictationEnabled) }
+    }
+    /// Cleanup tone: .auto adapts to the target app; others force a style.
+    @Published public var tone: ToneSetting {
+        didSet { defaults.set(tone.rawValue, forKey: Key.tone) }
     }
 
     private let defaults: UserDefaults
@@ -51,5 +56,13 @@ public final class SettingsStore: ObservableObject {
 
         self.dictationEnabled =
             defaults.object(forKey: Key.dictationEnabled) as? Bool ?? true
+
+        if let rawTone = defaults.string(forKey: Key.tone),
+            let storedTone = ToneSetting(rawValue: rawTone)
+        {
+            self.tone = storedTone
+        } else {
+            self.tone = .auto
+        }
     }
 }

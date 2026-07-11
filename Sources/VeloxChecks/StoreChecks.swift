@@ -89,6 +89,7 @@ func runStoreChecks() {
         checkEqual(store.trigger, .fn, "default trigger fn")
         check(store.cleanupEnabled, "default cleanup on")
         check(store.dictationEnabled, "default dictation on")
+        checkEqual(store.tone, .auto, "default tone auto")
         checkEqual(
             store.customVocabulary,
             ["Velox", "CSCA48", "MATA22", "AST201", "UTSC", "Quercus", "Piazza"],
@@ -103,11 +104,13 @@ func runStoreChecks() {
         store1.cleanupEnabled = false
         store1.dictationEnabled = false
         store1.customVocabulary = ["Velox", "Fable"]
+        store1.tone = .veryCasual
 
         let store2 = SettingsStore(defaults: UserDefaults(suiteName: suiteName)!)
         checkEqual(store2.trigger, .rightCommand, "trigger persists")
         check(!store2.cleanupEnabled, "cleanup toggle persists")
         check(!store2.dictationEnabled, "dictation toggle persists")
+        checkEqual(store2.tone, .veryCasual, "tone persists")
         checkEqual(store2.customVocabulary, ["Velox", "Fable"], "vocabulary persists")
         checkEqual(
             defaults.string(forKey: "velox.trigger"), "rightCommand", "keys are velox-prefixed")

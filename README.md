@@ -27,8 +27,18 @@ no cloud.
 ### AI cleanup (local)
 - **Apple Intelligence on-device model** strips filler words (um/uh/like),
   fixes punctuation, capitalization, and paragraphs — never adds content
-- **App-aware tone**: casual in Slack/Discord/iMessage, clean prose in
-  Mail/Docs/Notion, literal word-for-word in VS Code/Terminal
+- **Smart lists** (Wisprflow-style): enumerate with "one… two…" /
+  "first… second…" / "make a list" and items come out as a numbered list;
+  ordinary prose with numbers is never falsely converted
+- **Backtrack**: self-corrections collapse — "coffee at 2 actually 3" →
+  "coffee at 3"
+- **Spoken punctuation**: "exclamation point", "period", "comma",
+  "new paragraph" etc. produce the mark, not the words
+- **App-aware tone** (Wisprflow's four categories): personal messaging
+  (iMessage/Discord/WhatsApp) → casual; email, work messaging (Slack/Teams),
+  and everything else → formal; VS Code/Terminal always literal
+- **Manual tone setting**: Auto (default) / Formal / Casual / Very casual /
+  Excited — forces one style everywhere except code editors
 - **Custom vocabulary**: teach it exact spellings (Velox, CSCA48, MATA22,
   UTSC, Quercus, Piazza preloaded; editable in Settings) — phonetically close
   mishears get corrected
@@ -82,6 +92,7 @@ System Settings → Keyboard → "Press 🌐 key to" → Do Nothing; enable
 Apple Intelligence for cleanup.
 
 ## Roadmap (v1.x)
-- List-aware formatting (dictate a shopping list → get a dash list)
 - Command mode: select text, hold a second hotkey, speak an edit instruction
 - WingmanOS transcribe-skill integration for lecture audio
+- On-screen context reading (recipient names, conversation context) via
+  Accessibility, behind a privacy toggle — Wisprflow's remaining edge

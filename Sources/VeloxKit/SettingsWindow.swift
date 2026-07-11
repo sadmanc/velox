@@ -28,6 +28,19 @@ public struct SettingsWindowView: View {
 
             Section("Cleanup") {
                 Toggle("Clean up transcripts with on-device AI", isOn: $settings.cleanupEnabled)
+                Picker("Tone", selection: $settings.tone) {
+                    ForEach(ToneSetting.allCases, id: \.self) { tone in
+                        Text(tone.displayName).tag(tone)
+                    }
+                }
+                .disabled(!settings.cleanupEnabled)
+                Text(
+                    settings.tone == .auto
+                        ? "Auto matches the app: formal in email and work apps, casual in personal messages, literal in code editors."
+                        : "Forced for every app (code editors and terminals stay literal)."
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
             }
 
             Section("Custom Vocabulary") {

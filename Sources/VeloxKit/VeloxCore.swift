@@ -44,17 +44,45 @@ public struct DictationRecord: Codable, Identifiable, Equatable, Sendable {
     }
 }
 
+/// How the cleanup pass should voice the text. `.auto` picks per app category
+/// (Wisprflow-style: Email/Work/Other → formal, Personal messaging → casual);
+/// anything else is a manual global override. Code editors/terminals always
+/// get literal transcription regardless.
+public enum ToneSetting: String, Codable, CaseIterable, Sendable {
+    case auto
+    case formal
+    case casual
+    case veryCasual
+    case excited
+
+    public var displayName: String {
+        switch self {
+        case .auto: return "Auto (by app)"
+        case .formal: return "Formal"
+        case .casual: return "Casual"
+        case .veryCasual: return "Very casual"
+        case .excited: return "Excited"
+        }
+    }
+}
+
 public struct CleanupContext: Sendable {
     /// Bundle ID of the app the text will be pasted into (tone hint).
     public let appBundleID: String?
     public let appName: String?
     /// Proper nouns the user taught Velox (e.g. "CSCA48", "MATA22", "UTSC").
     public let customVocabulary: [String]
+    /// Manual tone override; `.auto` derives tone from the app category.
+    public let tone: ToneSetting
 
-    public init(appBundleID: String?, appName: String?, customVocabulary: [String]) {
+    public init(
+        appBundleID: String?, appName: String?, customVocabulary: [String],
+        tone: ToneSetting = .auto
+    ) {
         self.appBundleID = appBundleID
         self.appName = appName
         self.customVocabulary = customVocabulary
+        self.tone = tone
     }
 }
 

@@ -148,7 +148,8 @@ final class AppController {
         let context = CleanupContext(
             appBundleID: targetApp.bundleID,
             appName: targetApp.name,
-            customVocabulary: settings.customVocabulary)
+            customVocabulary: settings.customVocabulary,
+            tone: settings.tone)
         let cleanupEnabled = settings.cleanupEnabled
         let duration = Double(samples.count) / 16000.0
 
