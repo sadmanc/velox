@@ -80,8 +80,8 @@ public struct SettingsWindowView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 480)
-        .frame(minHeight: 560)
+        .frame(minWidth: 420, maxWidth: 640)
+        .frame(maxWidth: .infinity, minHeight: 400)
         .onAppear { permissions.refresh() }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
             permissions.refresh()

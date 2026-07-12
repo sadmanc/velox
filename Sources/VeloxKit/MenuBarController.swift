@@ -6,6 +6,7 @@ import Foundation
 /// "warming up…" state, History…, Settings…, Quit.
 @MainActor
 public final class MenuBarController: NSObject {
+    public var onOpenDashboard: (() -> Void)?
     public var onOpenSettings: (() -> Void)?
     public var onOpenHistory: (() -> Void)?
     public var onQuit: (() -> Void)?
@@ -13,6 +14,7 @@ public final class MenuBarController: NSObject {
     private let settings: SettingsStore
     private let statusItem: NSStatusItem
 
+    private let dashboardItem = NSMenuItem(title: "Open Velox", action: nil, keyEquivalent: "o")
     private let toggleItem = NSMenuItem(title: "Dictation: On", action: nil, keyEquivalent: "")
     private let warmingUpItem = NSMenuItem(title: "Warming up…", action: nil, keyEquivalent: "")
     private let historyItem = NSMenuItem(title: "History…", action: nil, keyEquivalent: "")
@@ -30,6 +32,8 @@ public final class MenuBarController: NSObject {
 
         warmingUpItem.isEnabled = false
 
+        dashboardItem.target = self
+        dashboardItem.action = #selector(openDashboard)
         toggleItem.target = self
         toggleItem.action = #selector(toggleDictation)
         historyItem.target = self
@@ -40,6 +44,7 @@ public final class MenuBarController: NSObject {
         quitItem.action = #selector(quit)
 
         let menu = NSMenu()
+        menu.addItem(dashboardItem)
         menu.addItem(toggleItem)
         menu.addItem(.separator())
         menu.addItem(warmingUpItem)
@@ -70,6 +75,10 @@ public final class MenuBarController: NSObject {
     }
 
     // MARK: - Actions
+
+    @objc private func openDashboard() {
+        onOpenDashboard?()
+    }
 
     @objc private func toggleDictation() {
         settings.dictationEnabled.toggle()

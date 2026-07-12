@@ -12,6 +12,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.controller = controller
         controller.start()
     }
+
+    /// Dock icon / Finder relaunch → bring the dashboard back.
+    func applicationShouldHandleReopen(
+        _ sender: NSApplication, hasVisibleWindows flag: Bool
+    ) -> Bool {
+        if !flag {
+            controller?.showDashboard(tab: .home)
+        }
+        return true
+    }
 }
 
 let app = NSApplication.shared

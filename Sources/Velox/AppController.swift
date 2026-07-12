@@ -32,14 +32,9 @@ final class AppController {
 
     func start() {
         menuBar = MenuBarController(settings: settings)
-        menuBar?.onOpenSettings = { [weak self] in
-            guard let self else { return }
-            SettingsWindowPresenter.show(settings: self.settings)
-        }
-        menuBar?.onOpenHistory = { [weak self] in
-            guard let self else { return }
-            HistoryWindowPresenter.show(history: self.history)
-        }
+        menuBar?.onOpenDashboard = { [weak self] in self?.showDashboard(tab: .home) }
+        menuBar?.onOpenSettings = { [weak self] in self?.showDashboard(tab: .settings) }
+        menuBar?.onOpenHistory = { [weak self] in self?.showDashboard(tab: .history) }
         menuBar?.onQuit = { NSApp.terminate(nil) }
         menuBar?.setEngineReady(false)
 
@@ -60,6 +55,15 @@ final class AppController {
         bootstrapPermissions()
         warmUpEngine()
         startHotkey()
+
+        // Full-app launch experience: opening Velox shows the dashboard.
+        showDashboard(tab: .home)
+    }
+
+    /// Open (or focus) the main window on the given tab. Also the Dock-icon
+    /// reopen target.
+    func showDashboard(tab: DashboardTab) {
+        DashboardPresenter.show(tab: tab, settings: settings, history: history)
     }
 
     // MARK: - Startup
@@ -87,7 +91,7 @@ final class AppController {
             if !promptedForInputMonitoring {
                 promptedForInputMonitoring = true
                 HotkeyMonitor.requestPermission()
-                SettingsWindowPresenter.show(settings: settings)
+                showDashboard(tab: .settings)
             }
             // Self-heal: retry until the permission lands — no manual restart.
             Task { @MainActor [weak self] in
@@ -105,7 +109,7 @@ final class AppController {
         let axOK = PasteService.hasAccessibilityPermission(prompt: false)
         if !inputOK || !axOK {
             // Surface the permissions panel so the status rows guide the user.
-            SettingsWindowPresenter.show(settings: settings)
+            showDashboard(tab: .settings)
             _ = PasteService.hasAccessibilityPermission(prompt: true)
         }
     }
