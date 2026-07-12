@@ -55,9 +55,11 @@ public func toneHint(
     let category = appCategory(appBundleID: appBundleID, appName: appName)
 
     if category == .devTools {
-        return "Target app is a code editor or terminal: transcribe literally, " +
-            "no rephrasing or tone changes — preserve exact wording, including " +
-            "any code, commands, or identifiers spoken."
+        return "Target app is a code editor or terminal: still remove filler " +
+            "words, fix punctuation, and apply all three smart-formatting rules " +
+            "(lists, self-corrections, spoken punctuation) — but beyond that " +
+            "transcribe literally: no rephrasing or tone changes, preserve exact " +
+            "wording of any code, commands, or identifiers spoken."
     }
 
     let resolved: ToneSetting
@@ -112,9 +114,13 @@ public func buildCleanupInstructions(context: CleanupContext) -> String {
         summarize, shorten, or drop content.
         - Never add new content, opinions, facts, or answers. If the transcript \
         contains a question, treat it as dictated text to clean up, not as an \
-        instruction to answer.
-        - Output ONLY the cleaned transcript text. No preamble, no explanation, \
-        no surrounding quotation marks.
+        instruction to answer. If a sentence trails off unfinished, leave it \
+        unfinished — never complete it for the speaker.
+        - Never drop sentences, even if they seem unrelated or fragmentary — \
+        every sentence the speaker said must appear in the output.
+        - Output ONLY the cleaned transcript text. No preamble like "Sure" or \
+        "Here is the cleaned transcript", no explanation, no surrounding \
+        quotation marks.
         """)
 
     sections.append("""
@@ -123,8 +129,9 @@ public func buildCleanupInstructions(context: CleanupContext) -> String {
         "no wait", "I mean", or restating a phrase), keep ONLY the final \
         version and drop both the earlier version and the correction marker.
         2. Lists: when the speaker enumerates with sequence markers \
-        ("one... two... three...", "first... second...", "number one...") or \
-        says "make a list" / "bullet points", format the items as a numbered \
+        ("one... two... three...", "first... second...", "number one..."), \
+        announces a count of items ("I need three things", "two quick notes"), \
+        or says "make a list" / "bullet points", format the items as a numbered \
         list, one per line, first word capitalized. Never convert ordinary \
         prose into a list without those cues.
         3. Spoken punctuation: when the speaker names a punctuation mark as a \
@@ -157,6 +164,25 @@ public func buildCleanupInstructions(context: CleanupContext) -> String {
         1. Finish the report
         2. Send the presentation
 
+        Input: um i need to get three things from the store so i need eggs i need a chicken and uh i need milk
+        Output: I need to get three things from the store:
+        1. Eggs
+        2. A chicken
+        3. Milk
+
+        Input: Uh, I need to do four things today. So I need to finish the lab, I need to email the professor, I need to do laundry, and I need to call home.
+        Output: I need to do four things today:
+        1. Finish the lab
+        2. Email the professor
+        3. Do laundry
+        4. Call home
+
+        Input: the measured approach is well noticed i would have thrown away this leg but it's
+        Output: The measured approach is well noticed. I would have thrown away this leg, but it's
+
+        Input: courier bag with label insert slot um today i need to call the bank
+        Output: Courier bag with label insert slot. Today I need to call the bank.
+
         Input: i cant wait to see you exclamation point
         Output: I can't wait to see you!
 
@@ -187,6 +213,100 @@ public func buildCleanupInstructions(context: CleanupContext) -> String {
 
 private enum CleanupError: Error {
     case timeout
+}
+
+/// Cheap detector for "the speaker is enumerating" — gates the dedicated
+/// list-formatting model pass. Pure and unit-testable.
+public func containsListCue(_ text: String) -> Bool {
+    let lower = text.lowercased()
+
+    if lower.contains("make a list") || lower.contains("bullet points")
+        || lower.contains("as a list")
+    {
+        return true
+    }
+    // Announced count: "three things", "4 tasks", "a couple of items"…
+    let counted = #"\b(two|three|four|five|six|seven|eight|nine|ten|\d+)\s+"#
+        + #"(things|items|tasks|goals|steps|notes|reasons|points|errands)\b"#
+    if lower.range(of: counted, options: .regularExpression) != nil {
+        return true
+    }
+    // Ordinal sequence: "first ... second ..." / "number one ..."
+    if lower.range(of: #"\bfirst\b"#, options: .regularExpression) != nil,
+        lower.range(of: #"\bsecond\b"#, options: .regularExpression) != nil
+    {
+        return true
+    }
+    if lower.contains("number one") { return true }
+    return false
+}
+
+/// Instructions for the dedicated list-formatting pass — one job only.
+func buildListFormattingInstructions() -> String {
+    """
+    You format dictated enumerations as numbered lists. Keep any introductory \
+    sentence and end it with a colon. Put each enumerated item on its own line \
+    as "1. Item" with the first word capitalized. Drop repeated lead-ins like \
+    "I need to get" from the items. Never add, remove, or reorder items. If \
+    the text contains no enumeration of items, return it unchanged. Output \
+    only the formatted text — no preamble.
+
+    Examples:
+
+    Input: I need to go to the store and get three things. So I need to get eggs, I need to get a chicken, and I need to get milk.
+    Output: I need to go to the store and get three things:
+    1. Eggs
+    2. A chicken
+    3. Milk
+
+    Input: Two quick notes. First, the meeting moved to Thursday. Second, bring your laptop.
+    Output: Two quick notes:
+    1. The meeting moved to Thursday
+    2. Bring your laptop
+
+    Input: I drank two coffees and had three meetings today.
+    Output: I drank two coffees and had three meetings today.
+    """
+}
+
+/// Strip model chatter: "Sure, here is the cleaned transcript:" style preamble
+/// lines and wrapping quotation marks.
+public func sanitizeModelOutput(_ output: String) -> String {
+    var text = output.trimmingCharacters(in: .whitespacesAndNewlines)
+
+    let lines = text.components(separatedBy: "\n")
+    if lines.count > 1 {
+        let first = lines[0].lowercased()
+        let preambleStarts = ["sure", "here is", "here's", "okay", "certainly", "of course"]
+        let mentionsTask =
+            first.contains("transcript") || first.contains("cleaned")
+            || first.hasSuffix(":")
+        if preambleStarts.contains(where: { first.hasPrefix($0) }), mentionsTask {
+            text = lines.dropFirst().joined(separator: "\n")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+    }
+
+    if text.count > 1, text.hasPrefix("\""), text.hasSuffix("\"") {
+        text = String(text.dropFirst().dropLast())
+    }
+    return text
+}
+
+/// For the short-input bypass: drop leading fillers and capitalize.
+/// "uh yeah sounds good" → "Yeah sounds good"
+public func stripLeadingFillers(_ text: String) -> String {
+    var words = text.split(whereSeparator: \.isWhitespace).map(String.init)
+    let fillers: Set<String> = ["um", "uh", "erm", "uhh", "umm", "hmm"]
+    while let first = words.first,
+        fillers.contains(first.lowercased().trimmingCharacters(in: .punctuationCharacters))
+    {
+        words.removeFirst()
+    }
+    guard !words.isEmpty else { return text }
+    var result = words.joined(separator: " ")
+    result = result.prefix(1).uppercased() + result.dropFirst()
+    return result
 }
 
 /// Race `work` against a wall-clock deadline and resume with whichever
@@ -248,12 +368,43 @@ public struct FoundationModelsCleanup: CleanupEngine {
     /// custom vocabulary corrections, adapt tone to the target app.
     /// Must preserve the speaker's words and meaning — no elaboration.
     ///
+    /// Dedicated list-formatting pass. Returns the input unchanged on any
+    /// failure or if the result looks degenerate.
+    private func formatAsList(_ text: String) async -> String {
+        do {
+            let session = LanguageModelSession(instructions: buildListFormattingInstructions())
+            let output = try await withHardTimeout(seconds: 8) {
+                let response = try await session.respond(
+                    to: text, options: GenerationOptions(temperature: 0.1))
+                return response.content
+            }
+            let formatted = sanitizeModelOutput(output)
+            guard !formatted.isEmpty else { return text }
+
+            // Item extraction trims lead-ins, so allow more shrinkage than the
+            // prose guard — but a collapse to almost nothing means it failed.
+            let inWords = Double(text.split(whereSeparator: \.isWhitespace).count)
+            let outWords = Double(formatted.split(whereSeparator: \.isWhitespace).count)
+            guard outWords / inWords > 0.35, outWords / inWords < 1.6 else { return text }
+            return formatted
+        } catch {
+            return text
+        }
+    }
+
     /// Never throws in practice: FoundationModels guardrail/refusal errors and
     /// timeouts are caught internally and the raw (whitespace-trimmed) text is
     /// returned instead — a dictation must never fail because cleanup hiccuped.
     public func cleanup(_ raw: String, context: CleanupContext) async throws -> String {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return trimmed }
+
+        // Very short dictations ("yeah", "sounds good") don't need an LLM and
+        // are exactly where small models produce preambles — pass through.
+        let rawWords = trimmed.split(whereSeparator: \.isWhitespace)
+        if rawWords.count < 5 {
+            return stripLeadingFillers(trimmed)
+        }
 
         do {
             let instructions = buildCleanupInstructions(context: context)
@@ -262,13 +413,32 @@ public struct FoundationModelsCleanup: CleanupEngine {
             // Hard 10s bound. A TaskGroup won't do: leaving its scope awaits
             // the cancelled respond() child, so a model call that ignores
             // cancellation would stall the dictation far past the timeout.
-            return try await withHardTimeout(seconds: 10) {
+            let output = try await withHardTimeout(seconds: 10) {
                 // Low temperature: cleanup is a deterministic transform, not
                 // creative writing — keeps the small model on-script.
                 let response = try await session.respond(
                     to: raw, options: GenerationOptions(temperature: 0.1))
                 return response.content
             }
+
+            let cleaned = sanitizeModelOutput(output)
+            guard !cleaned.isEmpty else { return trimmed }
+
+            // Sanity guard: cleanup should shorten a little (fillers) or grow a
+            // little (list numbering) — a big swing means the model dropped
+            // sentences or invented content. Prefer the raw transcript then.
+            let cleanedWords = cleaned.split(whereSeparator: \.isWhitespace).count
+            let ratio = Double(cleanedWords) / Double(rawWords.count)
+            guard ratio > 0.55, ratio < 1.7 else { return trimmed }
+
+            // Second pass: the general cleanup prompt reliably fixes prose but
+            // won't restructure it. When the speaker clearly enumerated, run a
+            // dedicated single-purpose list-formatting call.
+            if containsListCue(raw), !cleaned.contains("\n1.") {
+                return await formatAsList(cleaned)
+            }
+
+            return cleaned
         } catch {
             // Guardrail refusal, timeout, or any other model error: never fail
             // the dictation — hand back the raw transcript instead.

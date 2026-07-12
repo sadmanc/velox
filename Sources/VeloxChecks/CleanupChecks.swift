@@ -93,6 +93,55 @@ func runCleanupChecks() async {
         appCategory(appBundleID: "com.hnc.Discord", appName: "Discord") == .personalMessaging,
         true, "Discord categorized personal messaging")
 
+    // MARK: Output hygiene + short-input helpers
+
+    checkEqual(
+        sanitizeModelOutput("Sure, here is the cleaned transcript:\n\nYeah."),
+        "Yeah.", "preamble line stripped")
+    checkEqual(
+        sanitizeModelOutput("Here's the cleaned text:\nGet eggs and milk."),
+        "Get eggs and milk.", "here's-preamble stripped")
+    checkEqual(
+        sanitizeModelOutput("\"Hello there.\""), "Hello there.", "wrapping quotes stripped")
+    checkEqual(
+        sanitizeModelOutput("Sure, I'll be there at 3.\nSee you then."),
+        "Sure, I'll be there at 3.\nSee you then.",
+        "genuine 'Sure' content NOT stripped")
+    checkEqual(
+        stripLeadingFillers("uh yeah sounds good"), "Yeah sounds good",
+        "leading filler dropped + capitalized")
+    checkEqual(
+        stripLeadingFillers("Um, no."), "No.", "leading um with punctuation dropped")
+
+    // Dev tools keep filler-stripping despite literal mode; announced-count
+    // list cue present in instructions.
+    check(
+        toneHint(appBundleID: "com.microsoft.VSCode", appName: "Code")
+            .lowercased().contains("remove filler"),
+        "dev tools literal mode still strips fillers")
+    check(
+        emptyInstructions.contains("I need three things"),
+        "announced-count list cue in instructions")
+    check(
+        emptyInstructions.lowercased().contains("never drop sentences"),
+        "instructions forbid dropping sentences")
+
+    // MARK: List-cue detector
+
+    check(
+        containsListCue("I need to get three things from the store"),
+        "announced count triggers list cue")
+    check(containsListCue("make a list of groceries"), "explicit ask triggers list cue")
+    check(
+        containsListCue("First, finish the lab. Second, email the prof."),
+        "first/second ordinals trigger list cue")
+    check(
+        !containsListCue("I drank two coffees and had three meetings today"),
+        "quantities in prose do NOT trigger list cue")
+    check(
+        !containsListCue("the first time I saw it I was amazed"),
+        "lone 'first' does NOT trigger list cue")
+
     // MARK: PassthroughCleanup
 
     let engine = PassthroughCleanup()
