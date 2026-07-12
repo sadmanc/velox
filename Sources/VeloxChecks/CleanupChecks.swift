@@ -142,6 +142,30 @@ func runCleanupChecks() async {
         !containsListCue("the first time I saw it I was amazed"),
         "lone 'first' does NOT trigger list cue")
 
+    // Cue-scoped splitting: sentences before the cue stay prose.
+    if let (prefix, listPart) = splitAtListCue(
+        "Testing, testing. Distributed by Mercks Limited, Hong Kong. I need to go to the "
+            + "grocery store today. I need to get four things. So I need eggs. I need milk.")
+    {
+        check(
+            prefix.hasSuffix("grocery store today."),
+            "split keeps narrative sentences in prefix")
+        check(
+            listPart.hasPrefix("I need to get four things."),
+            "split starts list part at the cue sentence")
+    } else {
+        check(false, "splitAtListCue finds the four-things cue")
+    }
+    checkEqual(
+        splitAtListCue("Nothing enumerated here at all.") == nil, true,
+        "no cue -> no split")
+    if let (prefix2, listPart2) = splitAtListCue("I need three things: eggs, milk, bread.") {
+        check(prefix2.isEmpty, "cue in first sentence -> empty prefix")
+        check(listPart2.hasPrefix("I need three things"), "whole text is list part")
+    } else {
+        check(false, "cue-at-start still splits")
+    }
+
     // MARK: PassthroughCleanup
 
     let engine = PassthroughCleanup()

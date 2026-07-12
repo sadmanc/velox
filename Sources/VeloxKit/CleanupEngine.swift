@@ -215,30 +215,56 @@ private enum CleanupError: Error {
     case timeout
 }
 
-/// Cheap detector for "the speaker is enumerating" — gates the dedicated
-/// list-formatting model pass. Pure and unit-testable.
-public func containsListCue(_ text: String) -> Bool {
-    let lower = text.lowercased()
+/// Where the "the speaker is enumerating" cue occurs — gates and scopes the
+/// dedicated list-formatting model pass. Pure and unit-testable.
+public func listCueRange(in text: String) -> Range<String.Index>? {
+    let opts: String.CompareOptions = [.regularExpression, .caseInsensitive]
 
-    if lower.contains("make a list") || lower.contains("bullet points")
-        || lower.contains("as a list")
-    {
-        return true
+    if let r = text.range(of: #"\b(make a list|bullet points|as a list)\b"#, options: opts) {
+        return r
     }
-    // Announced count: "three things", "4 tasks", "a couple of items"…
+    // Announced count: "three things", "4 tasks", "ten errands"…
     let counted = #"\b(two|three|four|five|six|seven|eight|nine|ten|\d+)\s+"#
         + #"(things|items|tasks|goals|steps|notes|reasons|points|errands)\b"#
-    if lower.range(of: counted, options: .regularExpression) != nil {
-        return true
+    if let r = text.range(of: counted, options: opts) {
+        return r
     }
     // Ordinal sequence: "first ... second ..." / "number one ..."
-    if lower.range(of: #"\bfirst\b"#, options: .regularExpression) != nil,
-        lower.range(of: #"\bsecond\b"#, options: .regularExpression) != nil
+    if let first = text.range(of: #"\bfirst\b"#, options: opts),
+        text.range(of: #"\bsecond\b"#, options: opts) != nil
     {
-        return true
+        return first
     }
-    if lower.contains("number one") { return true }
-    return false
+    if let r = text.range(of: #"\bnumber one\b"#, options: opts) {
+        return r
+    }
+    return nil
+}
+
+public func containsListCue(_ text: String) -> Bool {
+    listCueRange(in: text) != nil
+}
+
+/// Split `text` at the start of the sentence containing the list cue:
+/// everything before stays untouched prose; only the enumeration part goes to
+/// the list-formatting pass. Returns nil when there's no cue.
+public func splitAtListCue(_ text: String) -> (prefix: String, listPart: String)? {
+    guard let cue = listCueRange(in: text) else { return nil }
+
+    // Walk back from the cue to the nearest sentence boundary.
+    var splitIndex = text.startIndex
+    for boundary in [". ", "! ", "? ", ".\n", "\n"] {
+        if let r = text.range(
+            of: boundary, options: .backwards, range: text.startIndex..<cue.lowerBound)
+        {
+            splitIndex = max(splitIndex, r.upperBound)
+        }
+    }
+
+    let prefix = String(text[..<splitIndex]).trimmingCharacters(in: .whitespacesAndNewlines)
+    let listPart = String(text[splitIndex...]).trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !listPart.isEmpty else { return nil }
+    return (prefix, listPart)
 }
 
 /// Instructions for the dedicated list-formatting pass — one job only.
@@ -433,9 +459,13 @@ public struct FoundationModelsCleanup: CleanupEngine {
 
             // Second pass: the general cleanup prompt reliably fixes prose but
             // won't restructure it. When the speaker clearly enumerated, run a
-            // dedicated single-purpose list-formatting call.
-            if containsListCue(raw), !cleaned.contains("\n1.") {
-                return await formatAsList(cleaned)
+            // dedicated single-purpose list-formatting call — scoped to the
+            // sentence with the cue onward, so earlier sentences stay prose.
+            if !cleaned.contains("\n1."),
+                let (prefix, listPart) = splitAtListCue(cleaned)
+            {
+                let formatted = await formatAsList(listPart)
+                return prefix.isEmpty ? formatted : prefix + "\n\n" + formatted
             }
 
             return cleaned
