@@ -54,13 +54,21 @@ no cloud.
 - **Wrong-app guard**: if focus changed mid-dictation, the text lands on your
   clipboard instead of being typed into the wrong window
 
-### Menu bar app
+### Dashboard (main window)
+- Sidebar app: **Home** (dictation stats — totals, words spoken, this week,
+  typing time saved — plus recent dictations), **History**, **Dictionary**
+  (tag-grid vocabulary editor), **Settings**
+- Dock icon while the window is open; pure background agent when closed;
+  Dock/Finder reopen brings the dashboard back
+
+### Menu bar
 - Bolt icon reflecting state (idle / recording waveform / processing / off)
-- Dictation on/off master toggle, "Warming up…" indicator
-- **Settings window**: trigger key, cleanup toggle, vocabulary editor, live
+- "Open Velox" (dashboard), dictation on/off toggle, "Warming up…" indicator,
+  quick jumps to History and Settings
+- **Settings**: trigger key, cleanup + tone controls, vocabulary editor, live
   permission status (mic / Input Monitoring / Accessibility / Apple
   Intelligence) with open-Settings shortcuts, fn-key setup reminder
-- **History window**: past dictations newest-first, raw vs cleaned view,
+- **History**: past dictations newest-first, raw vs cleaned view,
   per-row copy, clear-all; capped at 500, stored locally as JSON
 
 ### Reliability
